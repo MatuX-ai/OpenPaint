@@ -69,9 +69,11 @@ jobs:
           test -n "$(find src-web/dist -maxdepth 1 -name '*.ttf' -print -quit)"
 
       - name: Install Playwright browser
+        timeout-minutes: 5
         run: npx playwright install chromium
 
       - name: E2E smoke (web preview)
+        timeout-minutes: 5
         run: pnpm test:e2e
 
   # ----------------------------------------------------------

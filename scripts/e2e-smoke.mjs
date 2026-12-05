@@ -16,7 +16,8 @@ function startPreview() {
   const spawnArgs = process.platform === 'win32' ? ['/c', 'npx', ...args] : args;
   return spawn(command, spawnArgs, {
     cwd: join(root, 'src-web'),
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: 'ignore',
+    detached: process.platform !== 'win32',
   });
 }
 
@@ -39,9 +40,18 @@ function stopPreview(server) {
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
   } else {
-    server.kill('SIGTERM');
+    try {
+      process.kill(-server.pid, 'SIGTERM');
+    } catch {
+      server.kill('SIGTERM');
+    }
   }
 }
+
+const watchdog = setTimeout(() => {
+  console.error('E2E smoke timed out');
+  process.exit(1);
+}, 120000);
 
 async function main() {
   const server = startPreview();
@@ -75,6 +85,7 @@ async function main() {
 
     console.log(`E2E smoke passed: title="${title}", buttons=${state.buttons}`);
   } finally {
+    clearTimeout(watchdog);
     if (browser) await browser.close();
     stopPreview(server);
   }
