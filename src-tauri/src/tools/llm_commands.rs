@@ -186,8 +186,8 @@ pub async fn get_provider_config(state: State<'_, AppState>) -> Result<ProviderC
         "minimax" => LlmProvider::Minimax,
         _ => LlmProvider::Openai,
     };
-    let has_api_key = crate::config::keyring::get_api_key().is_some()
-        || !config.llm.api_key.is_empty();
+    let has_api_key =
+        crate::config::keyring::get_api_key().is_some() || !config.llm.api_key.is_empty();
     // 配置文件中没有显式 endpoint/base_url 时，回落到该 provider 的官方默认值，
     // 包括新增的国内厂商。这样老用户配置迁移也能直接使用。
     let endpoint = config
@@ -224,8 +224,7 @@ pub async fn set_api_key(
     api_key: String,
 ) -> Result<(), String> {
     info!("Setting API key for provider: {}", provider.id());
-    crate::config::keyring::set_api_key(&api_key)
-        .map_err(|e| format!("save api key: {}", e))?;
+    crate::config::keyring::set_api_key(&api_key).map_err(|e| format!("save api key: {}", e))?;
     let mut config = state.config.write();
     // 清除旧配置中可能残留的明文 Key；skip_serializing 保证不再写出。
     config.llm.api_key.clear();
