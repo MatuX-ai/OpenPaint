@@ -431,7 +431,7 @@ export default defineConfig({
     // Top-level await（wrapAssembly(await loadYoga())），需要 ES2022 才能编译
     // 通过。Tauri WebView2 / WebKitGTK / wry 均原生支持。
     target: 'es2022',
-    sourcemap: true,
+    sourcemap: false,
     // canvaskit-wasm 是 UMD 包（含 `if (typeof process === 'object') require('fs')` 分支）。
     // 让 Rollup 的 CommonJS 插件处理 UMD 包裹层，并把 node:fs/path 等条件 require
     // 外部化为空模块。

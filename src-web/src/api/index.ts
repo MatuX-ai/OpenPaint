@@ -433,7 +433,10 @@ export interface LlmProviderInfo {
 
 export interface LlmProviderConfig {
   provider: LlmProviderId;
-  api_key: string | null;
+  /** 兼容旧版 Web 预览字段；桌面端始终为 null，不得回传明文。 */
+  api_key?: string | null;
+  /** 后端仅返回是否已配置密钥，不返回明文。 */
+  has_api_key?: boolean;
   endpoint: string;
   model: string;
 }
@@ -443,6 +446,7 @@ export function isLlmConfigured(cfg: LlmProviderConfig | null): boolean {
   if (!cfg) return false;
   // Ollama 本地部署 + W12 VDP-MOCK-01 模拟模式均无需 API Key。
   if (cfg.provider === 'ollama' || cfg.provider === 'mock') return true;
+  if (typeof cfg.has_api_key === 'boolean') return cfg.has_api_key;
   return !!cfg.api_key && cfg.api_key.trim().length > 0;
 }
 

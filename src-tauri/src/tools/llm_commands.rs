@@ -119,7 +119,8 @@ impl LlmProvider {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderConfig {
     pub provider: LlmProvider,
-    pub api_key: Option<String>,
+    /// 仅表示是否已配置密钥；永不向前端返回明文。
+    pub has_api_key: bool,
     pub endpoint: String,
     pub model: String,
 }
@@ -185,11 +186,8 @@ pub async fn get_provider_config(state: State<'_, AppState>) -> Result<ProviderC
         "minimax" => LlmProvider::Minimax,
         _ => LlmProvider::Openai,
     };
-    let api_key = if config.llm.api_key.is_empty() {
-        None
-    } else {
-        Some(config.llm.api_key.clone())
-    };
+    let has_api_key = crate::config::keyring::get_api_key().is_some()
+        || !config.llm.api_key.is_empty();
     // 配置文件中没有显式 endpoint/base_url 时，回落到该 provider 的官方默认值，
     // 包括新增的国内厂商。这样老用户配置迁移也能直接使用。
     let endpoint = config
@@ -212,13 +210,13 @@ pub async fn get_provider_config(state: State<'_, AppState>) -> Result<ProviderC
     };
     Ok(ProviderConfig {
         provider,
-        api_key,
+        has_api_key,
         endpoint,
         model,
     })
 }
 
-/// 4. 设置 API 密钥
+/// 4. 设置 API 密钥（写入系统凭据管理器，不落盘配置文件）
 #[tauri::command]
 pub async fn set_api_key(
     state: State<'_, AppState>,
@@ -226,9 +224,12 @@ pub async fn set_api_key(
     api_key: String,
 ) -> Result<(), String> {
     info!("Setting API key for provider: {}", provider.id());
+    crate::config::keyring::set_api_key(&api_key)
+        .map_err(|e| format!("save api key: {}", e))?;
     let mut config = state.config.write();
-    // MVP 简化：仅保存当前 provider 的 key
-    config.llm.api_key = api_key;
+    // 清除旧配置中可能残留的明文 Key；skip_serializing 保证不再写出。
+    config.llm.api_key.clear();
+    config.llm.provider = provider.id().to_string();
     config.save().map_err(|e| format!("save: {}", e))?;
     Ok(())
 }
@@ -469,38 +470,40 @@ mod tests {
         }
     }
 
-    /// ProviderConfig 必填字段是 provider / endpoint / model，api_key 可选。
+    /// ProviderConfig 只暴露 provider / has_api_key / endpoint / model，不含明文 Key。
     #[test]
     fn test_provider_config_serde_shape() {
         let cfg = ProviderConfig {
             provider: LlmProvider::Mock,
-            api_key: None,
+            has_api_key: false,
             endpoint: "https://example.com".to_string(),
             model: "test-model".to_string(),
         };
         let json = serde_json::to_value(&cfg).unwrap();
         assert_eq!(json["provider"], "mock");
-        assert!(json["api_key"].is_null());
+        assert_eq!(json["has_api_key"], false);
+        assert!(json.get("api_key").is_none(), "不得向前端泄露 api_key 字段");
         assert_eq!(json["endpoint"], "https://example.com");
         assert_eq!(json["model"], "test-model");
         let round: ProviderConfig = serde_json::from_value(json).unwrap();
         assert_eq!(round.provider, cfg.provider);
         assert_eq!(round.endpoint, cfg.endpoint);
         assert_eq!(round.model, cfg.model);
-        assert!(round.api_key.is_none());
+        assert!(!round.has_api_key);
     }
 
-    /// ProviderConfig 可以序列化 Some(api_key)。
+    /// has_api_key=true 时依然不应出现任何 Key 明文。
     #[test]
-    fn test_provider_config_with_api_key() {
+    fn test_provider_config_never_leaks_key() {
         let cfg = ProviderConfig {
             provider: LlmProvider::Openai,
-            api_key: Some("sk-abc123".to_string()),
+            has_api_key: true,
             endpoint: "https://api.openai.com/v1".to_string(),
             model: "gpt-4o".to_string(),
         };
         let json = serde_json::to_value(&cfg).unwrap();
-        assert_eq!(json["api_key"], "sk-abc123");
+        assert_eq!(json["has_api_key"], true);
+        assert!(json.get("api_key").is_none());
     }
 
     /// 大型 ProviderInfo 列表应能成功 JSON 化，便于前端 fetch。

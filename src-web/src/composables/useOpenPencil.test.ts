@@ -150,24 +150,24 @@ describe('useOpenPencil', () => {
 
   it('importSVG 默认 replaceSelection=true（替换当前选区）', async () => {
     const bridge = createOpenPencilBridge();
-    await bridge.importSVG('<svg><circle/></svg>');
-    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith('<svg><circle/></svg>', undefined, {
+    await bridge.importSVG('<svg><circle></circle></svg>');
+    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith('<svg><circle></circle></svg>', undefined, {
       replaceSelection: true,
     });
-    expect(bridge.lastResult.value).toEqual({ svg: '<svg><circle/></svg>' });
+    expect(bridge.lastResult.value).toEqual({ svg: '<svg><circle></circle></svg>' });
   });
 
   it('importSVG 显式 replaceSelection=false 不替换选区', async () => {
     const bridge = createOpenPencilBridge();
-    await bridge.importSVG('<svg><rect/></svg>', { replaceSelection: false });
-    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith('<svg><rect/></svg>', undefined, {
+    await bridge.importSVG('<svg><rect></rect></svg>', { replaceSelection: false });
+    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith('<svg><rect></rect></svg>', undefined, {
       replaceSelection: false,
     });
   });
 
   it('sendImageToAI 调 aiApi.sendToAiEngine 并以 replaceSelection=true 直接 pasteFromHTML', async () => {
     vi.mocked(ApiIndex.aiApi.sendToAiEngine).mockResolvedValueOnce({
-      svg: '<svg><rect/></svg>',
+      svg: '<svg><rect></rect></svg>',
       png: 'AAAA',
       model: 'mock-v1',
     });
@@ -177,8 +177,8 @@ describe('useOpenPencil', () => {
       'data:image/png;base64,BBBB',
       '画一个圆',
     );
-    expect(r?.svg).toBe('<svg><rect/></svg>');
-    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith('<svg><rect/></svg>', undefined, {
+    expect(r?.svg).toBe('<svg><rect></rect></svg>');
+    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith('<svg><rect></rect></svg>', undefined, {
       replaceSelection: true,
     });
   });

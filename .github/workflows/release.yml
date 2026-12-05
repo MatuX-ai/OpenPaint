@@ -1,9 +1,9 @@
 # ============================================================
 # OpenPaint Desktop Release
 # ============================================================
-# 触发：推送形如 v0.1.0 的 git tag
-#   git tag v0.1.0
-#   git push origin v0.1.0
+# 触发：推送形如 v0.2.2 的 git tag
+#   git tag v0.2.2
+#   git push origin v0.2.2
 #
 # 行为：
 #   - ubuntu-latest  → 生成 .deb / .AppImage
@@ -21,11 +21,15 @@ on:
       - 'v*.*.*'
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Version to build (e.g. 0.2.2), must match project version'
+        required: true
+        type: string
       include_linux:
-        description: 'Build Linux (.deb) on ubuntu-latest (may fail due to runner issues)'
+        description: 'Build Linux (.deb) on ubuntu-latest'
         required: false
         type: string
-        default: 'false'
+        default: 'true'
 
 permissions:
   contents: write
@@ -44,34 +48,30 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify version consistency (tauri.conf.json / Cargo.toml / package.json / git tag)
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # 使用唯一的版本校验入口，覆盖 tauri.conf.json / Cargo.toml /
+      # web package.json / 根 package.json 四处 + tag（或手动输入版本）。
+      - name: Verify version consistency
         env:
           TAG_REF: ${{ github.ref_name }}
           TAG_INPUT: ${{ github.event.inputs.version }}
         run: |
-          # Use manual input if provided (workflow_dispatch), otherwise use the tag ref
           TAG_VERSION="${TAG_INPUT:-${TAG_REF#refs/tags/}}"
-          # Extract version from tauri.conf.json
-          VERSION=$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' src-tauri/tauri.conf.json | head -1 | sed 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/')
-          TAG_VERSION="${TAG_VERSION#v}"
-          echo "Project version: $VERSION"
-          echo "Git tag:         v$TAG_VERSION"
-          if [ "$VERSION" != "$TAG_VERSION" ]; then
-            echo "ERROR: version mismatch!"
-            exit 1
-          fi
-          echo "Version check passed"
+          node scripts/version.mjs --check "$TAG_VERSION"
 
   # ----------------------------------------------------------
   # Linux：deb (.deb)
-  # NOTE: Linux builds on GitHub Actions ubuntu-latest have persistent
-  # bundling failures; use workflow_dispatch with 'include_linux: true'
-  # to build manually, or run locally with: pnpm tauri build --bundles=deb
+  # tag push 与手动触发均构建；libdbus-1-dev 为 keyring 的 Secret
+  # Service 后端所需。
   # ----------------------------------------------------------
   linux:
     name: Linux (.deb)
     runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.include_linux == 'true' }}
+    needs: [verify-version]
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +95,7 @@ jobs:
               file \
               libssl-dev \
               libayatana-appindicator3-dev \
+              libdbus-1-dev \
               dpkg-dev && break || echo "apt-get install failed"
             sleep 3
           done
@@ -150,6 +151,10 @@ jobs:
   windows:
     name: Windows (.msi / .exe)
     runs-on: windows-latest
+    needs: [verify-version]
+    env:
+      OPENPAINT_CERT_PFX: ${{ secrets.OPENPAINT_CERT_PFX }}
+      OPENPAINT_CERT_PASSWORD: ${{ secrets.OPENPAINT_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -203,17 +208,16 @@ jobs:
 
       - name: Sign Windows binaries (Authenticode)
         if: ${{ env.OPENPAINT_CERT_PFX != '' && env.OPENPAINT_CERT_PASSWORD != '' }}
-        env:
-          OPENPAINT_CERT_PFX: ${{ secrets.OPENPAINT_CERT_PFX }}
-          OPENPAINT_CERT_PASSWORD: ${{ secrets.OPENPAINT_CERT_PASSWORD }}
         shell: pwsh
         run: |
           if (-not $env:OPENPAINT_CERT_PFX) {
             Write-Host "::warning::No signing certificate provided (OPENPAINT_CERT_PFX empty). Skipping signing."
             exit 0
           }
-          # 安装 osslsigncode
+          # 安装 osslsigncode（choco 安装后当前会话 PATH 未刷新，使用绝对路径）
           choco install osslsigncode -y --no-progress --limit-output
+          $signTool = Join-Path $env:ProgramData "chocolatey\bin\osslsigncode.exe"
+          if (-not (Test-Path $signTool)) { $signTool = "osslsigncode" }
           # 恢复 PFX 证书
           $pfxBytes = [Convert]::FromBase64String($env:OPENPAINT_CERT_PFX)
           $pfxPath = Join-Path $env:TEMP "openpaint-codesign.pfx"
@@ -226,7 +230,7 @@ jobs:
           $exe = "src-tauri/target/release/openpaint.exe"
           if (Test-Path $exe) {
             Write-Host "Signing $exe..."
-            osslsigncode sign `
+            & $signTool sign `
               -pkcs12 "$pfxPath" `
               -pass "$($env:OPENPAINT_CERT_PASSWORD)" `
               -n "$description" `
@@ -241,7 +245,7 @@ jobs:
           Get-ChildItem "src-tauri/target/release/bundle/msi/*.msi" | ForEach-Object {
             $signed = "$($_.FullName).signed"
             Write-Host "Signing $($_.Name)..."
-            osslsigncode sign `
+            & $signTool sign `
               -pkcs12 "$pfxPath" `
               -pass "$($env:OPENPAINT_CERT_PASSWORD)" `
               -n "$description" `
@@ -256,7 +260,7 @@ jobs:
           Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | ForEach-Object {
             $signed = "$($_.FullName).signed"
             Write-Host "Signing $($_.Name)..."
-            osslsigncode sign `
+            & $signTool sign `
               -pkcs12 "$pfxPath" `
               -pass "$($env:OPENPAINT_CERT_PASSWORD)" `
               -n "$description" `
@@ -282,13 +286,20 @@ jobs:
 
   # ----------------------------------------------------------
   # macOS：dmg / app
-  # 注意：不签名 / 不公证。详见 DEVELOPMENT.md
-  # 移除原"Attach to Release"步骤（race condition fix）→ 移到
-  # 独立的 publish-release job。
+  # 配置 MACOS_* / APPLE_* Secrets 后自动签名并公证；未配置时仅
+  # 构建未签名产物供内部测试。详见 RELEASING.md。
   # ----------------------------------------------------------
   macos:
     name: macOS (.dmg / .app)
     runs-on: macos-latest
+    needs: [verify-version]
+    env:
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -320,11 +331,32 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Import macOS signing certificate
+        if: ${{ env.MACOS_CERT_P12 != '' && env.MACOS_CERT_PASSWORD != '' && env.MACOS_SIGNING_IDENTITY != '' }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/openpaint-signing.keychain-db"
+          security create-keychain -p "$MACOS_CERT_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$MACOS_CERT_PASSWORD" "$KEYCHAIN_PATH"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/openpaint-cert.p12"
+          security import "$RUNNER_TEMP/openpaint-cert.p12" -k "$KEYCHAIN_PATH" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$MACOS_CERT_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          echo "APPLE_SIGNING_IDENTITY=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+
       - name: Build frontend
         run: pnpm build:web
 
       - name: Build Tauri (macOS)
         run: pnpm tauri build --bundles=dmg,app
+
+      - name: Notarize macOS dmg
+        if: ${{ env.APPLE_ID != '' && env.APPLE_APP_PASSWORD != '' && env.MACOS_TEAM_ID != '' }}
+        run: |
+          DMG=$(find src-tauri/target/release/bundle/dmg -name '*.dmg' -print -quit)
+          if [ -z "$DMG" ]; then echo "No dmg found"; exit 1; fi
+          xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --team-id "$MACOS_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$DMG"
 
       - name: Upload bundles
         uses: actions/upload-artifact@v4
@@ -345,9 +377,10 @@ jobs:
   publish-release:
     name: Publish release (collect artifacts → GitHub Release)
     runs-on: ubuntu-latest
-    needs: [linux, windows, macos]
+    needs: [verify-version, linux, windows, macos]
     if: |
       always() &&
+      needs['verify-version'].result == 'success' &&
       (needs.linux.result == 'success' || needs.linux.result == 'skipped') &&
       needs.windows.result == 'success' &&
       needs.macos.result == 'success'
@@ -374,16 +407,14 @@ jobs:
       - name: Publish draft release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           draft: true
           generate_release_notes: false
-          # W15 G6 修复：用 ** 递归匹配，兼容 actions/download-artifact@v4
-          # 解压结构（不依赖具体 artifact 子目录名）。
-          # .deb 不列入：Linux 是 conditional job（仅 include_linux=true 跑）
-          # .app 是目录，不能直接 attach；跳过
+          # 用 ** 递归匹配，兼容 actions/download-artifact@v4 解压结构。
+          # .app 是目录，不能直接 attach；跳过。
           files: |
               artifacts/**/*.msi
               artifacts/**/*.exe
               artifacts/**/*.dmg
-          # .deb / .app 是 conditional / 目录，不能直接 attach；不纳入
+              artifacts/**/*.deb
           fail_on_unmatched_files: true

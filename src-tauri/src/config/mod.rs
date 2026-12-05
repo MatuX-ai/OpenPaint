@@ -5,6 +5,7 @@
 //! - 首次启动生成默认配置
 //! - 解析大模型、图库、MCP 等配置项
 
+pub mod keyring;
 pub mod preset;
 
 use std::path::PathBuf;
@@ -64,8 +65,8 @@ pub struct LlmConfig {
     /// openai | anthropic | deepseek | ollama
     pub provider: String,
 
-    /// API Key（仅本地存储）
-    #[serde(default)]
+    /// 兼容旧配置的只读字段：加载时迁移到系统凭据管理器，不再明文落盘。
+    #[serde(default, skip_serializing)]
     pub api_key: String,
 
     /// 自定义 base_url
@@ -122,7 +123,24 @@ impl AppConfig {
         }
         let content =
             std::fs::read_to_string(&path).map_err(|e| format!("Failed to read config: {}", e))?;
-        serde_yaml::from_str(&content).map_err(|e| format!("Failed to parse config: {}", e))
+        let mut config: Self =
+            serde_yaml::from_str(&content).map_err(|e| format!("Failed to parse config: {}", e))?;
+
+        // 迁移旧配置中的明文 Key 到系统凭据管理器，并立即重写配置文件清除明文。
+        if !config.llm.api_key.is_empty() {
+            match keyring::set_api_key(&config.llm.api_key) {
+                Ok(()) => {
+                    config.llm.api_key.clear();
+                    if let Err(e) = config.save() {
+                        warn!("Failed to rewrite config after key migration: {}", e);
+                    } else {
+                        info!("Migrated API key to OS keyring");
+                    }
+                }
+                Err(e) => warn!("Failed to migrate API key to OS keyring: {}", e),
+            }
+        }
+        Ok(config)
     }
 
     /// 保存配置到 ~/.openpaint/config.yaml

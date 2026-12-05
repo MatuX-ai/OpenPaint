@@ -61,6 +61,19 @@ jobs:
       - name: Unit Test
         run: pnpm test:unit
 
+      - name: Verify build artifacts
+        shell: bash
+        run: |
+          test -f src-web/dist/index.html
+          test -f src-web/dist/canvaskit.wasm
+          test -n "$(find src-web/dist -maxdepth 1 -name '*.ttf' -print -quit)"
+
+      - name: Install Playwright browser
+        run: npx playwright install chromium
+
+      - name: E2E smoke (web preview)
+        run: pnpm test:e2e
+
   # ----------------------------------------------------------
   # Rust 后端：fmt / clippy / test / build
   # ----------------------------------------------------------
@@ -90,6 +103,7 @@ jobs:
             libssl-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
+            libdbus-1-dev \
             patchelf
 
       - name: Install Rust toolchain

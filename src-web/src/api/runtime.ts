@@ -107,12 +107,14 @@ type StubFactory = (args: unknown) => unknown;
 type WebProviderConfig = {
   provider: string;
   api_key: string | null;
+  has_api_key: boolean;
   endpoint: string;
   model: string;
 };
 const DEFAULT_WEB_PROVIDER_CONFIG: WebProviderConfig = {
   provider: 'mock',
   api_key: null,
+  has_api_key: false,
   endpoint: '(本地模板，不发起网络请求)',
   model: 'mock-v1',
 };
@@ -372,7 +374,12 @@ const MOCK_COMMANDS: Record<string, StubFactory> = {
     if (typeof a.provider === 'string' && a.provider.length > 0) {
       webProviderConfig = { ...webProviderConfig, provider: a.provider };
     }
-    webProviderConfig = { ...webProviderConfig, api_key: a.apiKey ?? null };
+    const apiKey = a.apiKey ?? null;
+    webProviderConfig = {
+      ...webProviderConfig,
+      api_key: apiKey,
+      has_api_key: !!apiKey && apiKey.trim().length > 0,
+    };
     return undefined;
   },
 

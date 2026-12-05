@@ -19,6 +19,7 @@ import { renderNodesToImage, computeContentBounds } from '@open-pencil/core/io';
 import { aiApi } from '@api/index';
 import { useCanvasStore } from '@stores/canvasStore';
 import type { BlendMode, Layer } from '@/types/canvas';
+import { sanitizeSvg } from '../utils/sanitizeSvg';
 
 export type OpenPencilStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -276,9 +277,11 @@ function createSingleton(): OpenPencilBridge {
     options: { replaceSelection?: boolean } = {},
   ): Promise<void> {
     if (!svg) return;
+    const safeSvg = sanitizeSvg(svg);
+    if (!safeSvg) return;
     const replaceSelection = options.replaceSelection ?? true;
-    await editor.pasteFromHTML(svg, undefined, { replaceSelection });
-    lastResult.value = { svg };
+    await editor.pasteFromHTML(safeSvg, undefined, { replaceSelection });
+    lastResult.value = { svg: safeSvg };
     syncOpenPencilStateToCanvasStore(editor);
   }
 

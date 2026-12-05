@@ -151,8 +151,8 @@ async function loadCurrent() {
   form.provider = cfg.provider;
   form.endpoint = cfg.endpoint;
   form.model = cfg.model;
-  // 出于安全考虑，后端不会主动返回明文 API Key，这里只显示"已配置"占位。
-  form.apiKey = cfg.api_key ? '••••••••' : '';
+  // 后端只返回 has_api_key，不返回明文；这里仅显示"已配置"占位。
+  form.apiKey = cfg.has_api_key ? '••••••••' : '';
 }
 
 function pickProvider(id: LlmProviderId) {
@@ -174,7 +174,7 @@ function resetForm() {
   const info = providers.value.find((p) => p.id === currentProvider.value);
   form.endpoint = info?.default_endpoint ?? '';
   form.model = info?.default_model ?? '';
-  form.apiKey = providerConfig.value?.api_key ? '••••••••' : '';
+  form.apiKey = providerConfig.value?.has_api_key ? '••••••••' : '';
   errorMsg.value = '';
   successMsg.value = '';
 }

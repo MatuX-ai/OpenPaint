@@ -4,6 +4,7 @@
 # ============================================================
 # 用法：
 #   ./release.sh verify   # 发布前检查：版本一致性 + 关键文件
+#   ./release.sh build    # 本地构建桌面端安装包
 #   ./release.sh commit   # 按逻辑拆分执行 7 个提交（幂等，无变更自动跳过）
 #   ./release.sh publish  # 打 tag 并推送，触发 GitHub Release workflow
 #   ./release.sh          # 等价于 verify + commit + publish 全流程
@@ -15,7 +16,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="0.1.0"
+VERSION="$(node -p "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')).version")"
 REPO="https://github.com/MatuX-ai/OpenPaint"
 
 # ------------------------------------------------------------
@@ -133,6 +134,16 @@ do_commit() {
 }
 
 # ------------------------------------------------------------
+# 本地构建安装包
+# ------------------------------------------------------------
+do_build() {
+  echo "==> 本地构建桌面端安装包..."
+  pnpm build:web || fail "前端构建失败"
+  pnpm tauri build || fail "桌面端构建失败"
+  info "构建产物位于 src-tauri/target/release/bundle/"
+}
+
+# ------------------------------------------------------------
 # 打 tag 并推送（触发 Release workflow）
 # ------------------------------------------------------------
 do_publish() {
@@ -164,6 +175,7 @@ do_publish() {
 cmd="${1:-all}"
 case "$cmd" in
   verify)  check_preconditions ;;
+  build)   do_build ;;
   commit)  do_commit ;;
   publish) do_publish ;;
   all)
@@ -171,7 +183,7 @@ case "$cmd" in
     do_commit
     do_publish
     ;;
-  *) fail "用法: $0 {verify|commit|publish}" ;;
+  *) fail "用法: $0 {verify|build|commit|publish}" ;;
 esac
 
 echo -e "${GREEN}==> 完成 ✓${NC}"

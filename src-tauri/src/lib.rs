@@ -112,7 +112,6 @@ pub fn run() {
             tools::canvas_commands::set_layer_visibility,
             tools::canvas_commands::set_layer_locked,
             tools::canvas_commands::set_layer_opacity,
-            tools::canvas_commands::set_layer_blend_mode,
             tools::canvas_commands::resize_canvas,
             tools::canvas_commands::list_tools,
             // W3 canvas atomic tools (M-08)
@@ -137,6 +136,7 @@ pub fn run() {
             tools::llm_commands::list_providers,
             tools::llm_commands::set_provider,
             tools::llm_commands::get_provider_config,
+            tools::llm_commands::set_api_key,
             // W9 asset library — Iconify icons
             tools::icon_commands::search_icons,
             tools::icon_commands::render_icon_svg,

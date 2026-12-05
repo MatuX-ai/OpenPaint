@@ -134,7 +134,14 @@ pub async fn get_gallery_image(
         .ok_or_else(|| format!("Item not found: {}", record_id))?;
 
     let png_base64 = if let Some(path) = &item.full_size_path {
-        let bytes = std::fs::read(path).map_err(|e| format!("read: {}", e))?;
+        // 数据库内容可能被篡改，读取前必须确认真实路径仍位于图库目录内。
+        let gallery_dir = std::fs::canonicalize(state.gallery_dir())
+            .map_err(|e| format!("gallery dir: {}", e))?;
+        let path_canon = std::fs::canonicalize(path).map_err(|e| format!("read: {}", e))?;
+        if !path_canon.starts_with(&gallery_dir) {
+            return Err("invalid image path".to_string());
+        }
+        let bytes = std::fs::read(&path_canon).map_err(|e| format!("read: {}", e))?;
         Some(base64::engine::general_purpose::STANDARD.encode(&bytes))
     } else {
         None

@@ -138,35 +138,38 @@ git push origin v0.2.0
 
 ---
 
-## 五、代码签名（强烈推荐，发布给真实用户前必做）
+## 五、代码签名（发布给真实用户前必做）
 
-当前 workflow **不签名**——MVP 阶段可行，但用户体验很差：
+`release.yml` 已集成签名与公证步骤；是否执行取决于 Secrets 是否配置。
+未配置时仍会产出**未签名**安装包，仅供内部测试，不得对外发布。
 
-- **Windows**：用户首次运行会看到 SmartScreen 红屏
-- **macOS**：用户根本无法打开 dmg（Gatekeeper）
+- **Windows**：未签名会触发 SmartScreen 红屏、国产杀软误报
+- **macOS**：未签名 / 未公证的 dmg 会被 Gatekeeper 拦截
 
-### Windows 签名（可选）
+### Windows 签名
 
-1. 购买 / 申请 EV 代码签名证书
-2. 在 GitHub 仓库 **Settings → Secrets** 添加：
-   - `WINDOWS_CERT_FILE`（base64 编码的 .pfx）
-   - `WINDOWS_CERT_PASSWORD`
-3. 修改 `release.yml` 的 windows job，加上 tauri 的 signconfig（参见 Tauri 文档）
-4. 触发签名 + 自动提交到 Windows Defender SmartScreen
+在 GitHub 仓库 **Settings → Secrets and variables → Actions** 添加：
 
-### macOS 签名 + 公证（必需）
+- `OPENPAINT_CERT_PFX`（base64 编码的 .pfx 文件内容）
+- `OPENPAINT_CERT_PASSWORD`（PFX 密码）
+
+CI 会在构建 MSI / NSIS 后用 `osslsigncode` 对主程序与安装包签名并加时间戳。
+自签名证书仍会显示"未知发布者"，要消除警告需申请 EV 证书并向 Microsoft 提交申诉。
+
+### macOS 签名 + 公证
 
 1. 加入 Apple Developer Program（$99/年）
-2. 创建 Developer ID Application 证书 + 安装到 Keychain
+2. 创建 Developer ID Application 证书
 3. 在 GitHub Secrets 添加：
-   - `APPLE_CERT_P12_BASE64`
-   - `APPLE_CERT_PASSWORD`
-   - `APPLE_SIGNING_IDENTITY`（如 `Developer ID Application: OpenPaint Contributors (TEAMID)`）
+   - `MACOS_CERT_P12`（base64 编码的 .p12）
+   - `MACOS_CERT_PASSWORD`
+   - `MACOS_SIGNING_IDENTITY`（如 `Developer ID Application: OpenPaint Contributors (TEAMID)`）
+   - `MACOS_TEAM_ID`
    - `APPLE_ID`（Apple ID 邮箱）
-   - `APPLE_PASSWORD`（App-specific password）
-   - `APPLE_TEAM_ID`
-4. 把 Tauri 的 `tauri-action` 引入到 workflow，配置 `signingIdentity` + `appleId` 等环境变量
-5. macOS runner 必须是 `macos-latest`（Apple Silicon 镜像）
+   - `APPLE_APP_PASSWORD`（App-specific password）
+
+CI 会在构建前导入临时 keychain 并设置 `APPLE_SIGNING_IDENTITY`，
+构建后用 `notarytool` 提交 dmg 公证并 `stapler staple`。
 
 详细文档：https://tauri.app/distribute/sign/macos/
 

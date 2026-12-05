@@ -18,6 +18,7 @@ import type {
   Palette,
   RenderIconResult,
 } from '@/types/asset';
+import { sanitizeSvg } from '../utils/sanitizeSvg';
 
 /** Cached SVG body + metadata. */
 interface CachedIcon {
@@ -60,7 +61,7 @@ async function fetchIconSvg(icon: IconMeta, color: string, size: number): Promis
     })
     .then((res: RenderIconResult) => {
       const cached: CachedIcon = {
-        svg: res.svg,
+        svg: sanitizeSvg(res.svg),
         width: res.width,
         height: res.height,
         fromCache: res.fromCache,

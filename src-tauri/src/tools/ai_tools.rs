@@ -124,11 +124,8 @@ fn send_to_ai_engine_sync(
         .base_url
         .clone()
         .unwrap_or_else(|| provider.default_endpoint().to_string());
-    let api_key = if llm.api_key.is_empty() {
-        None
-    } else {
-        Some(llm.api_key.clone())
-    };
+    let api_key = crate::config::keyring::get_api_key()
+        .or_else(|| (!llm.api_key.is_empty()).then(|| llm.api_key.clone()));
     let model = if provider == LlmProvider::Ollama {
         llm.local_model
             .clone()

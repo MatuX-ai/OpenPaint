@@ -79,4 +79,9 @@ describe('isLlmConfigured — LLM 可用性判定', () => {
     expect(isLlmConfigured(cfg({ provider: 'ollama', api_key: null }))).toBe(true);
     expect(isLlmConfigured(cfg({ provider: 'mock', api_key: null }))).toBe(true);
   });
+
+  it('CFG-11: has_api_key 优先于旧 api_key 字段（后端不再返回明文）', () => {
+    expect(isLlmConfigured(cfg({ api_key: null, has_api_key: true }))).toBe(true);
+    expect(isLlmConfigured(cfg({ api_key: 'sk-legacy', has_api_key: false }))).toBe(false);
+  });
 });

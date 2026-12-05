@@ -263,12 +263,33 @@ fn cache_dir() -> AnyhowResult<PathBuf> {
     Ok(dir)
 }
 
+/// prefix / name 只允许字母、数字、下划线与连字符，阻断目录穿越。
+fn is_safe_component(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
 /// 单个图标的缓存文件：`~/.openpaint/icon-cache/{prefix}/{name}.json`
 fn cache_file_path(prefix: &str, name: &str) -> AnyhowResult<PathBuf> {
-    let dir = cache_dir()?.join(prefix);
+    if !is_safe_component(prefix) || !is_safe_component(name) {
+        return Err(anyhow!("invalid icon prefix or name"));
+    }
+    let base = cache_dir()?;
+    let dir = base.join(prefix);
     if !dir.exists() {
         std::fs::create_dir_all(&dir)
             .with_context(|| format!("create prefix dir {}", dir.display()))?;
+    }
+    let base_canon = base
+        .canonicalize()
+        .with_context(|| format!("canonicalize cache dir {}", base.display()))?;
+    let dir_canon = dir
+        .canonicalize()
+        .with_context(|| format!("canonicalize prefix dir {}", dir.display()))?;
+    if !dir_canon.starts_with(&base_canon) {
+        return Err(anyhow!("invalid icon cache path"));
     }
     Ok(dir.join(format!("{}.json", name)))
 }
@@ -606,6 +627,15 @@ mod tests {
         let _ = fixture_index(); // 验证 fixture 可解析
                                  // 注：search_icons_internal 会读真实 index.json，这里用 tokio 不阻塞
                                  // 真实测试我们用 rust 单元 + 集成测试覆盖
+    }
+
+    #[test]
+    fn test_icon_component_rejects_traversal() {
+        assert!(is_safe_component("lucide"));
+        assert!(is_safe_component("arrow-right_2"));
+        assert!(!is_safe_component("../config"));
+        assert!(!is_safe_component("a/b"));
+        assert!(!is_safe_component(""));
     }
 
     #[test]

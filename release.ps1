@@ -20,7 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
-$VERSION = '0.1.0'
+$VERSION = node -p "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')).version"
 $REPO = 'https://github.com/MatuX-ai/OpenPaint'
 
 function Write-Info  { Write-Host "[✓] $args" -ForegroundColor Green }

@@ -3,10 +3,11 @@
 // OpenPaint 版本号管理脚本
 // ============================================================
 // 单一来源原则：src-tauri/tauri.conf.json 的 "version" 是唯一权威版本。
-// 本脚本在修改版本时同步三处：
+// 本脚本在修改版本时同步四处：
 //   1. src-tauri/tauri.conf.json  (打包产物版本号来源，唯一权威)
 //   2. src-tauri/Cargo.toml       (Rust crate 版本)
 //   3. src-web/package.json       (前端包版本)
+//   4. package.json               (工作区根包版本)
 //
 // 用法：
 //   node scripts/version.mjs                  # 显示当前版本
@@ -30,6 +31,7 @@ const FILES = {
   tauri: join(root, 'src-tauri', 'tauri.conf.json'),
   cargo: join(root, 'src-tauri', 'Cargo.toml'),
   web: join(root, 'src-web', 'package.json'),
+  root: join(root, 'package.json'),
 };
 
 // 严格 SemVer：PATCH 段不允许前导零（SemVer §2）。
@@ -69,19 +71,21 @@ function currentVersions() {
     tauri: tauri.version,
     cargo,
     web: web.version,
+    root: readJson(FILES.root).version,
   };
 }
 
 function checkConsistency(print = true) {
   const v = currentVersions();
-  const unique = new Set([v.tauri, v.cargo, v.web]);
+  const unique = new Set([v.tauri, v.cargo, v.web, v.root]);
   const ok = unique.size === 1;
   if (print) {
     console.log('当前版本：');
     console.log(`  tauri.conf.json : ${v.tauri}`);
     console.log(`  Cargo.toml      : ${v.cargo}`);
-    console.log(`  package.json    : ${v.web}`);
-    console.log(ok ? '✅ 三处版本一致' : '❌ 版本不一致！请运行 node scripts/version.mjs <version> 同步');
+    console.log(`  web/package.json: ${v.web}`);
+    console.log(`  package.json    : ${v.root}`);
+    console.log(ok ? '✅ 四处版本一致' : '❌ 版本不一致！请运行 node scripts/version.mjs <version> 同步');
   }
   return { ok, version: v.tauri, ...v };
 }
@@ -102,6 +106,10 @@ function setVersion(newVersion) {
   const web = readJson(FILES.web);
   web.version = newVersion;
   writeJson(FILES.web, web);
+
+  const rootPkg = readJson(FILES.root);
+  rootPkg.version = newVersion;
+  writeJson(FILES.root, rootPkg);
 
   console.log(`✅ 已同步版本 → ${newVersion}`);
   checkConsistency();

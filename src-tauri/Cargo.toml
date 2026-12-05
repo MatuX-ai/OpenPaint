@@ -81,6 +81,16 @@ futures-util = "0.3"
 # --- 阶段二/三 引入（特性开关） ---
 lancedb = { version = "0.23", optional = true }
 
+# --- 系统凭据管理器（必须显式指定平台后端，否则 keyring 会回退到内存 mock） ---
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }
+
 [features]
 # 默认特性
 default = []

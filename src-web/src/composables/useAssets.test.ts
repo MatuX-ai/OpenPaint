@@ -166,14 +166,14 @@ describe('useAssets', () => {
     // default mocks
     mockSearchIcons.mockResolvedValue(makeResult());
     mockRenderIconSvg.mockResolvedValue({
-      svg: '<svg><rect/></svg>',
+      svg: '<svg><rect></rect></svg>',
       width: 64,
       height: 64,
       fromCache: false,
     });
     mockImportIconToCanvas.mockResolvedValue({
       layerId: 'L1',
-      svg: '<svg><rect/></svg>',
+      svg: '<svg><rect></rect></svg>',
     });
     mockRenderSvgToPng.mockResolvedValue({
       png_data: 'iVBORw0KGgo=',
@@ -399,7 +399,7 @@ describe('useAssets', () => {
       color: 'currentColor',
       size: 64,
     });
-    expect(a.previewSvg.value).toBe('<svg><rect/></svg>');
+    expect(a.previewSvg.value).toBe('<svg><rect></rect></svg>');
     expect(a.previewedIcon.value).toEqual(icon);
     expect(a.isRendering.value).toBe(false);
     expect(a.renderError.value).toBeNull();
@@ -445,7 +445,7 @@ describe('useAssets', () => {
     const a = await load();
     a.searchResults.value = [sampleIcons[0]];
     await flushPromises();
-    expect(a.thumbnailSvgs.value['lucide/search']).toBe('<svg><rect/></svg>');
+    expect(a.thumbnailSvgs.value['lucide/search']).toBe('<svg><rect></rect></svg>');
     expect(mockRenderIconSvg).toHaveBeenCalledWith(
       expect.objectContaining({
         prefix: 'lucide',
@@ -453,7 +453,7 @@ describe('useAssets', () => {
         size: 24,
       }),
     );
-    expect(a.getThumbnailSvg(sampleIcons[0])).toBe('<svg><rect/></svg>');
+    expect(a.getThumbnailSvg(sampleIcons[0])).toBe('<svg><rect></rect></svg>');
   });
 
   // ---- AST-3xx: 导入画布链路 ----

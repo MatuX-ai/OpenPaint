@@ -152,11 +152,32 @@ pub async fn agent_command(
         .map_err(|e| format!("agent_command: {}", e))
 }
 
+/// 场景名只允许字母、数字、下划线与连字符，阻断目录穿越。
+fn is_safe_component(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
 /// 5. 加载场景 YAML
 #[tauri::command]
 pub async fn load_scenario(scenario_name: String) -> Result<Scenario, String> {
-    let path = std::path::PathBuf::from("assets/scenarios").join(format!("{}.yaml", scenario_name));
-    let content = std::fs::read_to_string(&path)
+    if !is_safe_component(&scenario_name) {
+        return Err("invalid scenario name".to_string());
+    }
+    let base = std::path::PathBuf::from("assets/scenarios");
+    let base_canon = base
+        .canonicalize()
+        .map_err(|e| format!("scenario dir: {}", e))?;
+    let path = base.join(format!("{}.yaml", scenario_name));
+    let path_canon = path
+        .canonicalize()
+        .map_err(|e| format!("scenario not found: {}", e))?;
+    if !path_canon.starts_with(&base_canon) {
+        return Err("invalid scenario path".to_string());
+    }
+    let content = std::fs::read_to_string(&path_canon)
         .map_err(|e| format!("scenario not found: {} ({})", path.display(), e))?;
     let scenario: Scenario =
         serde_yaml::from_str(&content).map_err(|e| format!("yaml parse: {}", e))?;
@@ -245,11 +266,8 @@ async fn call_llm(llm: &LlmConfig, image_data: &str, prompt: &str) -> Result<Str
         .base_url
         .clone()
         .unwrap_or_else(|| provider.default_endpoint().to_string());
-    let api_key = if llm.api_key.is_empty() {
-        None
-    } else {
-        Some(llm.api_key.clone())
-    };
+    let api_key = crate::config::keyring::get_api_key()
+        .or_else(|| (!llm.api_key.is_empty()).then(|| llm.api_key.clone()));
     let model = if provider == LlmProvider::Ollama {
         llm.local_model
             .clone()
@@ -667,6 +685,15 @@ pub fn render_svg_to_png_internal(svg: &str, width: u32, height: u32) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_scenario_name_rejects_traversal() {
+        assert!(is_safe_component("ios-icons"));
+        assert!(is_safe_component("web_icons"));
+        assert!(!is_safe_component("../secret"));
+        assert!(!is_safe_component("a/b"));
+        assert!(!is_safe_component(""));
+    }
 
     #[test]
     fn test_extract_svg_from_markdown() {

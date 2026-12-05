@@ -5,7 +5,7 @@
   "identifier": "dev.openpaint.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev:web",
-    "beforeBuildCommand": "",
+    "beforeBuildCommand": "pnpm build:web",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../src-web/dist"
   },
@@ -23,8 +23,7 @@
         "center": true,
         "decorations": true,
         "transparent": false,
-        "theme": "Dark",
-        "additionalBrowserArgs": "--remote-debugging-port=9222 --remote-allow-origins=*"
+        "theme": "Dark"
       }
     ],
     "security": {
