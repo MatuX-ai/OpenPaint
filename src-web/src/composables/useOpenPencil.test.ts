@@ -151,9 +151,13 @@ describe('useOpenPencil', () => {
   it('importSVG 默认 replaceSelection=true（替换当前选区）', async () => {
     const bridge = createOpenPencilBridge();
     await bridge.importSVG('<svg><circle></circle></svg>');
-    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith('<svg><circle></circle></svg>', undefined, {
-      replaceSelection: true,
-    });
+    expect(mockEditor.pasteFromHTML).toHaveBeenCalledWith(
+      '<svg><circle></circle></svg>',
+      undefined,
+      {
+        replaceSelection: true,
+      },
+    );
     expect(bridge.lastResult.value).toEqual({ svg: '<svg><circle></circle></svg>' });
   });
 
